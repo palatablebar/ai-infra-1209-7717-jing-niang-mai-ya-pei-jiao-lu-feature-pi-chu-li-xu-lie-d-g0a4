@@ -13,8 +13,15 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .damper_outage_mux import DamperOutageMux, StaleMuxContractError
+from .cutover_pin import CutoverCoordinator
+from .cutover_pin.contracts import CohortPinImmutableError, CutoverVersionMismatchError
 from .kiln_feat_audit import KilnFeatureAudit
-from .kiln_ledger_store import ContractEpochConflict, KilnLedgerStore
+from .kiln_ledger_store import (
+    ContractEpochConflict,
+    ContractEpochNotFound,
+    FrameAlreadyEmitted,
+    KilnLedgerStore,
+)
 from .kilnbed_welford_stat import KilnBedWelfordAnalyzer
 from .malt_contract_vault import MaltContractVault
 from .malt_drift_probe import MaltDriftProbe
@@ -39,7 +46,16 @@ API_ROUTE_TABLE: tuple[dict[str, str], ...] = (
     {"method": "GET", "path": "/api/audit/frames", "purpose": "Inspect feature audit frames"},
     {"method": "POST", "path": "/api/drift/probe", "purpose": "PSI drift & ECE calibration probe"},
     {"method": "POST", "path": "/api/pipeline/frame", "purpose": "Full feature frame extraction pipeline"},
+    {"method": "POST", "path": "/api/cutover/frame", "purpose": "Cohort-pinned frame with shared contract snapshot"},
+    {"method": "POST", "path": "/api/cutover/batch", "purpose": "1000-message same-furnace cutover batch"},
+    {"method": "POST", "path": "/api/cutover/reconcile", "purpose": "Equal-value cross-version common-feature reconciliation"},
+    {"method": "GET", "path": "/api/cutover/pins", "purpose": "List cohort version pins and cutover events"},
+    {"method": "POST", "path": "/api/contract/rollback", "purpose": "Roll back live contract epoch without rewriting frames/pins"},
 )
+
+
+def _cutover_coordinator(store: KilnLedgerStore, vault: MaltContractVault) -> CutoverCoordinator:
+    return CutoverCoordinator(store=store, vault=vault)
 
 
 def dispatch(
@@ -193,9 +209,70 @@ def dispatch(
             )
             return HTTPStatus.OK, frame
 
+        if verb == "POST" and clean_path == "/api/contract/rollback":
+            target = int(body.get("target_epoch", body.get("epoch_id", 1)))
+            spec = vault.rollback_to_epoch(
+                target,
+                ts=int(body.get("recorded_ts", 1700500600)),
+                note=str(body.get("note", "CONTRACT_ROLLBACK")),
+            )
+            return HTTPStatus.OK, {
+                "contract": spec.as_dict(),
+                "downstream_watch": vault.watch_states(),
+            }
+
+        if verb == "GET" and clean_path == "/api/cutover/pins":
+            coordinator = _cutover_coordinator(store, vault)
+            return HTTPStatus.OK, {
+                "pins": coordinator.pins_as_dicts(),
+                "events": coordinator.events(limit=200),
+                "live_epoch_id": live.epoch_id,
+                "live_config_hash": live.config_hash,
+            }
+
+        if verb == "POST" and clean_path == "/api/cutover/frame":
+            coordinator = _cutover_coordinator(store, vault)
+            record = body.get("record", body)
+            frame = coordinator.build_frame(
+                record,
+                cohort_key=body.get("cohort_key"),
+                emitted_ts=body.get("emitted_ts"),
+            )
+            return HTTPStatus.OK, frame
+
+        if verb == "POST" and clean_path == "/api/cutover/batch":
+            coordinator = _cutover_coordinator(store, vault)
+            messages = body.get("messages", body.get("records", []))
+            result = coordinator.process_batch(
+                messages, persist=bool(body.get("persist", True))
+            )
+            payload = result.summary()
+            payload["frames"] = list(result.frames)
+            return HTTPStatus.OK, payload
+
+        if verb == "POST" and clean_path == "/api/cutover/reconcile":
+            coordinator = _cutover_coordinator(store, vault)
+            report = coordinator.reconcile_equal_value(
+                body["before"],
+                body["after"],
+                before_cohort=body.get("before_cohort"),
+                after_cohort=body.get("after_cohort"),
+                before_epoch=body.get("before_epoch"),
+                after_epoch=body.get("after_epoch"),
+            )
+            return HTTPStatus.OK, report
+
         return HTTPStatus.NOT_FOUND, {"error": "ENDPOINT_NOT_FOUND", "path": clean_path}
 
     except ContractEpochConflict as exc:
+        return HTTPStatus.CONFLICT, {"error": exc.code, "detail": str(exc)}
+    except ContractEpochNotFound as exc:
+        return HTTPStatus.NOT_FOUND, {"error": exc.code, "detail": str(exc)}
+    except CohortPinImmutableError as exc:
+        return HTTPStatus.CONFLICT, {"error": exc.code, "detail": str(exc)}
+    except FrameAlreadyEmitted as exc:
+        return HTTPStatus.CONFLICT, {"error": exc.code, "detail": str(exc)}
+    except CutoverVersionMismatchError as exc:
         return HTTPStatus.CONFLICT, {"error": exc.code, "detail": str(exc)}
     except (StaleSchemaContractError, StaleMuxContractError) as exc:
         return HTTPStatus.PRECONDITION_FAILED, {"error": exc.code, "detail": str(exc)}

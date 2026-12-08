@@ -1,0 +1,130 @@
+{
+  "scenario": "cutover_same_furnace_equal_value",
+  "description": "焦香麦芽换版：同炉等值 4.5% 湿基报文在换版前后到达；老炉批钉住 v1 口径，新炉批开批即采用 v2 分档，回滚后新批回到 v1；已出炉帧不改写。",
+  "equal_wet_pct": 4.5,
+  "script": [
+    {
+      "op": "frame",
+      "ts": 1700500100,
+      "record": {
+        "msg_id": "CUT-OLD-0001",
+        "cohort_id": "KILN-CARAMEL-OLD-01",
+        "kiln_id": "KILN-CARAMEL-A",
+        "batch_id": "KILN-CARAMEL-OLD-01",
+        "schema_tag": "v1_kiln_legacy",
+        "air_moisture_pct": 4.5,
+        "plenum_temp_c": 78.3,
+        "fan_rpm": 845.0,
+        "malt_variety": "Pilsner",
+        "current_epoch": 1700500100,
+        "last_valid_epoch": 1700500090,
+        "damper_open_pct": 64.0,
+        "probe_a_ok": true,
+        "probe_b_ok": true,
+        "probe_a_kelvin": 351.2,
+        "probe_b_kelvin": 351.8,
+        "ema_kelvin": 350.9,
+        "ema_damper_pct": 63.0
+      }
+    },
+    {
+      "op": "upgrade",
+      "ts": 1700500500,
+      "payload": {
+        "expected_version": 1,
+        "schema_version": "v2_kiln_drybasis",
+        "moisture_bin_edges": [0.030, 0.042, 0.058, 0.085, 0.125],
+        "kelvin_bin_edges": [328.15, 348.15, 365.15, 385.15],
+        "confidence_temperature": 1.65,
+        "max_probe_staleness_sec": 600,
+        "note": "CARAMEL_V2_GRADING"
+      }
+    },
+    {
+      "op": "frame",
+      "ts": 1700500700,
+      "record": {
+        "msg_id": "CUT-OLD-0002",
+        "cohort_id": "KILN-CARAMEL-OLD-01",
+        "kiln_id": "KILN-CARAMEL-A",
+        "batch_id": "KILN-CARAMEL-OLD-01",
+        "schema_tag": "v1_kiln_legacy",
+        "air_moisture_pct": 4.5,
+        "plenum_temp_c": 78.3,
+        "fan_rpm": 845.0,
+        "malt_variety": "Munich",
+        "current_epoch": 1700500700,
+        "last_valid_epoch": 1700498000,
+        "damper_open_pct": 0.0,
+        "probe_a_ok": false,
+        "probe_b_ok": false,
+        "probe_a_kelvin": 0.0,
+        "probe_b_kelvin": 0.0,
+        "ema_kelvin": 369.5,
+        "ema_damper_pct": 52.0
+      }
+    },
+    {
+      "op": "frame",
+      "ts": 1700500750,
+      "record": {
+        "msg_id": "CUT-NEW-0001",
+        "cohort_id": "KILN-CARAMEL-NEW-02",
+        "kiln_id": "KILN-CARAMEL-A",
+        "batch_id": "KILN-CARAMEL-NEW-02",
+        "schema_tag": "v2_kiln_drybasis",
+        "dry_basis_ratio": 0.047120419,
+        "plenum_kelvin": 351.45,
+        "airflow_cfm": 2408.25,
+        "malt_variety": "Munich",
+        "current_epoch": 1700500750,
+        "last_valid_epoch": 1700500745,
+        "damper_open_pct": 61.0,
+        "probe_a_ok": true,
+        "probe_b_ok": true,
+        "probe_a_kelvin": 372.0,
+        "probe_b_kelvin": 372.6,
+        "ema_kelvin": 371.4,
+        "ema_damper_pct": 60.0
+      }
+    },
+    {
+      "op": "rollback",
+      "ts": 1700500900,
+      "target_epoch": 1,
+      "note": "CARAMEL_ROLLBACK_V1"
+    },
+    {
+      "op": "frame",
+      "ts": 1700500950,
+      "record": {
+        "msg_id": "CUT-RB-0001",
+        "cohort_id": "KILN-CARAMEL-ROLLBACK-03",
+        "kiln_id": "KILN-CARAMEL-A",
+        "batch_id": "KILN-CARAMEL-ROLLBACK-03",
+        "schema_tag": "v1_kiln_legacy",
+        "air_moisture_pct": 4.5,
+        "plenum_temp_c": 78.3,
+        "fan_rpm": 845.0,
+        "malt_variety": "Munich",
+        "current_epoch": 1700500950,
+        "last_valid_epoch": 1700498000,
+        "damper_open_pct": 0.0,
+        "probe_a_ok": false,
+        "probe_b_ok": false,
+        "probe_a_kelvin": 0.0,
+        "probe_b_kelvin": 0.0,
+        "ema_kelvin": 369.5,
+        "ema_damper_pct": 52.0
+      }
+    }
+  ],
+  "expected": {
+    "old_cohort_bins": [1, 1],
+    "new_v2_cohort_bin": 2,
+    "rollback_cohort_bin": 1,
+    "old_cohort_epoch": 1,
+    "new_v2_cohort_epoch": 2,
+    "all_frames_feature_damper_hash_agree": true
+  }
+}

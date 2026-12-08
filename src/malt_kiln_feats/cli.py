@@ -10,6 +10,9 @@ from typing import Sequence
 
 from .kiln_ledger_store import ContractEpochConflict
 from .pipeline import MaltKilnFeaturePipeline
+from .cutover_pin.benchmark import run_cutover_benchmark
+from .cutover_pin.demo import build_cutover_demo
+from .cutover_pin.fuzz import run_cutover_fuzz
 
 
 def _project_root() -> Path:
@@ -59,7 +62,35 @@ def build_cli_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
     sub.add_parser("demo", help="Run nominal + v2 contract upgrade + outage demo")
+    sub.add_parser("run", help="Alias of demo: run the nominal + upgrade + outage flow")
     sub.add_parser("degraded", help="Run cycle rejection, OOD spike, and unwritable fallback demo")
+
+    cutover_demo = sub.add_parser(
+        "cutover-demo",
+        help="Same-furnace equal-value messages across contract upgrade/rollback with cohort pins",
+    )
+    cutover_demo.add_argument("--policy", default=None, help="Contract policy JSON path")
+    cutover_alias = sub.add_parser(
+        "cutover",
+        help="Alias of cutover-demo: same-furnace version cutover pinning scenario",
+    )
+    cutover_alias.add_argument("--policy", default=None, help="Contract policy JSON path")
+
+    bench_cmd = sub.add_parser("bench", help="Benchmark a 1000-message cutover batch (P95 + memory)")
+    bench_cmd.add_argument("--messages", type=int, default=1000)
+    bench_cmd.add_argument("--rounds", type=int, default=21)
+    bench_cmd.add_argument("--seed", type=int, default=7717)
+    bench_cmd.add_argument("--policy", default=None)
+    bench_cmd.add_argument("--check", action="store_true", help="Exit 1 when P95/memory budgets breach")
+
+    fuzz_cmd = sub.add_parser("fuzz", help="Concurrent upgrade/rollback adversarial cutover replay")
+    fuzz_cmd.add_argument("--operations", type=int, default=1200)
+    fuzz_cmd.add_argument("--threads", type=int, default=6)
+    fuzz_cmd.add_argument("--seed", type=int, default=7717)
+    fuzz_cmd.add_argument("--policy", default=None)
+
+    replay_cmd = sub.add_parser("fault-replay", help="Replay a cutover script or sample JSON file")
+    replay_cmd.add_argument("--input", required=True, help="Scenario/script JSON path")
 
     ext_cmd = sub.add_parser("extract", help="Extract feature frame from sample JSON")
     ext_cmd.add_argument("--input", required=True, help="JSON sample path")
@@ -75,10 +106,43 @@ def build_cli_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_cli_parser()
     args = parser.parse_args(argv)
-    if args.subcommand == "demo":
+    default_policy = str(_project_root() / "configs" / "kiln_policy.json")
+    policy_loc = getattr(args, "policy", None) or args.policy or default_policy
+    if args.subcommand in ("demo", "run"):
         payload = run_demo_flow(args.db, args.policy)
     elif args.subcommand == "degraded":
         payload = run_degraded_flow(args.policy)
+    elif args.subcommand in ("cutover-demo", "cutover"):
+        payload = build_cutover_demo(policy_file=policy_loc)
+    elif args.subcommand == "bench":
+        payload = run_cutover_benchmark(
+            messages=args.messages,
+            rounds=args.rounds,
+            seed=args.seed,
+            policy_file=policy_loc,
+            check_budget=args.check,
+        )
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 1 if args.check and not payload["within_budget"] else 0
+    elif args.subcommand == "fuzz":
+        payload = run_cutover_fuzz(
+            operations=args.operations,
+            threads=args.threads,
+            seed=args.seed,
+            policy_file=policy_loc,
+        )
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0 if payload["ok"] else 1
+    elif args.subcommand == "fault-replay":
+        raw = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and "script" in raw:
+            from .cutover_pin.service import CutoverCoordinator
+
+            coordinator = CutoverCoordinator(db_location=args.db, policy_file=policy_loc)
+            payload = {"mode": "fault_replay_script", **coordinator.run_script(raw["script"])}
+        else:
+            pipe = MaltKilnFeaturePipeline(db_location=args.db, policy_file=policy_loc)
+            payload = {"mode": "fault_replay_sample", "result": pipe.execute_sample(args.input)}
     elif args.subcommand == "extract":
         pipe = MaltKilnFeaturePipeline(db_location=args.db, policy_file=args.policy)
         payload = pipe.execute_sample(args.input)

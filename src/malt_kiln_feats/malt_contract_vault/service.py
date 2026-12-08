@@ -6,7 +6,11 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
-from ..kiln_ledger_store import ContractLedgerRow, KilnLedgerStore
+from ..kiln_ledger_store import (
+    ContractEpochNotFound,
+    ContractLedgerRow,
+    KilnLedgerStore,
+)
 from .contracts import (
     CONTRACT_BOUND_SUBSYSTEMS,
     ContractUpgradeRequest,
@@ -133,6 +137,46 @@ class MaltContractVault:
             ts=req.recorded_ts,
             note=req.note,
             invalidated_subsystems=CONTRACT_BOUND_SUBSYSTEMS,
+        )
+        self.store.record_cutover_event(
+            event_type="UPGRADE",
+            from_epoch=req.expected_version,
+            to_epoch=row.epoch_id,
+            config_hash=row.config_hash,
+            recorded_ts=req.recorded_ts,
+            note=req.note,
+        )
+        return _row_to_spec(row)
+
+    def contract_at_epoch(self, epoch_id: int) -> KilnContractSpec:
+        """Rehydrate the immutable spec snapshot actually used by a cohort pin."""
+        row = self.store.read_contract_epoch_row(int(epoch_id))
+        if row is None:
+            raise ContractEpochNotFound(int(epoch_id))
+        return _row_to_spec(row)
+
+    def rollback_to_epoch(
+        self,
+        target_epoch: int,
+        ts: int = 1700500600,
+        note: str = "CONTRACT_ROLLBACK",
+    ) -> KilnContractSpec:
+        """Re-activate a prior epoch as live without touching emitted frames or pins."""
+        before = self.store.read_live_contract()
+        from_epoch = before.epoch_id if before is not None else None
+        row = self.store.rollback_live_contract(
+            target_epoch=int(target_epoch),
+            ts=ts,
+            note=note,
+            invalidated_subsystems=CONTRACT_BOUND_SUBSYSTEMS,
+        )
+        self.store.record_cutover_event(
+            event_type="ROLLBACK",
+            from_epoch=from_epoch,
+            to_epoch=row.epoch_id,
+            config_hash=row.config_hash,
+            recorded_ts=ts,
+            note=note,
         )
         return _row_to_spec(row)
 

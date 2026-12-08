@@ -15,6 +15,7 @@
 - `src/malt_kiln_feats/malt_contract_vault/`：契约升版乐观锁检验与下游模块 `config_hash` 失效广播
 - `src/malt_kiln_feats/kiln_feat_audit/`：特征帧生成审计台账与不可写路径退化恢复
 - `src/malt_kiln_feats/malt_drift_probe/`：特征分布 PSI 漂移、ECE 校准误差与空正样本安全评估
+- `src/malt_kiln_feats/cutover_pin/`：焦香麦芽换版同炉钉版——版本无关公共特征规范化、炉批级不可变契约钉扎（升级/回滚并发安全）、特征帧与风门兜底共用同一契约快照、已出炉帧只追加不改写、千条报文 P95/内存压测与并发 fuzz
 
 ## 运行方式
 
@@ -22,5 +23,19 @@
 PYTHONPATH=src python3 -m unittest discover -s tests -p "test_*.py" -v
 PYTHONPATH=src python3 -m malt_kiln_feats.cli demo
 PYTHONPATH=src python3 -m malt_kiln_feats.cli degraded
+PYTHONPATH=src python3 -m malt_kiln_feats.cli cutover-demo
+PYTHONPATH=src python3 -m malt_kiln_feats.cli bench --messages 1000 --rounds 21 --check
+PYTHONPATH=src python3 -m malt_kiln_feats.cli fuzz --operations 1200 --threads 6
+PYTHONPATH=src python3 -m malt_kiln_feats.cli fault-replay --input sample_data/cutover_same_furnace.json
 PYTHONPATH=src python3 -m malt_kiln_feats.server --host 127.0.0.1 --port 8000
 ```
+
+换版钉版相关 HTTP 路由：`POST /api/cutover/frame`、`POST /api/cutover/batch`、`POST /api/cutover/reconcile`、`GET /api/cutover/pins`、`POST /api/contract/rollback`。
+
+### 换版一致性不变式（cutover_pin）
+
+1. **公共特征跨版一致**：所有含水报文经 SPEC 固定物理换算（湿基%→干基比、℃→K、rpm×2.85→cfm）得到 `common_features` 与 `canonical_signature`，与当前生效契约的分箱边/参数无关；等值物理报文在换版前后、v1/v2 报文间签名一致。
+2. **炉批钉版**：每个 `cohort_id`（同炉批）首条报文到达时把当时 live 契约快照钉为不可变 `CohortVersionPin`（SQLite `cutover_cohort_pins` 持久化，重启可恢复）；之后全局升级或回滚只切换 live 指针，老炉批全程沿用首发版本的分档与对账口径，新炉批开批即采用新版分档。
+3. **一帧一版**：单帧内含水率分箱与风门三级兜底接收同一个 `KilnContractSpec` 快照，帧载荷同时记录 `config_hash`/`feature_config_hash`/`damper_config_hash`，三者必须相等。
+4. **已出炉帧不可改写**：帧走 `emitted_frame_audit` 严格 INSERT（批量单事务），升级/回滚/重开库均不 UPDATE 历史帧；每帧自带 `epoch_id`、`config_hash`、分箱边与版本来源，可追溯实际采用版本。
+5. **预算**：单核 1000 条混合报文批处理 P95 ≈ 30 ms（上限 1 s），批处理 Python 峰值分配 ≈ 5 MiB（额外峰值上限 64 MiB），由 `cli bench --check` 与 `tests/test_cutover_pin.py` 守门。

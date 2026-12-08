@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .damper_outage_mux import DamperOutageMux
+from .cutover_pin import CutoverCoordinator, canonicalize_message
 from .kiln_feat_audit import KilnFeatureAudit
 from .kiln_ledger_store import KilnLedgerStore
 from .kilnbed_welford_stat import KilnBedWelfordAnalyzer
@@ -36,6 +37,58 @@ class MaltKilnFeaturePipeline:
         self.packer = RoastBatchPacker(eps=live.welford_eps)
         self.audit = KilnFeatureAudit(self.store)
         self.drift_probe = MaltDriftProbe()
+        # Same store/vault: cohort pins and append-only cutover frames share the
+        # WAL ledger with the contract epochs and the audit trail.
+        self.cutover = CutoverCoordinator(store=self.store, vault=self.vault)
+
+    def build_cutover_frame(
+        self,
+        record: Mapping[str, Any],
+        *,
+        cohort_key: str | None = None,
+        pin: Any | None = None,
+        emitted_ts: int | None = None,
+    ) -> dict[str, Any]:
+        """Build one same-furnace cohort-pinned frame (shared snapshot for bridge + mux)."""
+        return self.cutover.build_frame(
+            record,
+            cohort_key=cohort_key,
+            pin=pin,
+            emitted_ts=emitted_ts,
+        )
+
+    # Vocabulary aliases for callers that name the feature after the business event.
+    def build_pinned_frame(self, record: Mapping[str, Any], **kwargs: Any) -> dict[str, Any]:
+        return self.build_cutover_frame(record, **kwargs)
+
+    def build_same_furnace_frame(
+        self, record: Mapping[str, Any], *, cohort_id: str | None = None, **kwargs: Any
+    ) -> dict[str, Any]:
+        return self.build_cutover_frame(record, cohort_key=cohort_id, **kwargs)
+
+    def process_same_furnace_batch(
+        self, records: Sequence[Mapping[str, Any]], **kwargs: Any
+    ) -> dict[str, Any]:
+        return self.process_cutover_batch(records, **kwargs)
+
+    def reconcile_cutover_equal_value(self, before: Mapping[str, Any], after: Mapping[str, Any], **kwargs: Any) -> dict[str, Any]:
+        return self.cutover.reconcile_equal_value(before, after, **kwargs)
+
+    def process_cutover_batch(
+        self,
+        records: Sequence[Mapping[str, Any]],
+        *,
+        persist: bool = True,
+    ) -> dict[str, Any]:
+        """Process a 1000-message cutover batch and return its JSON-friendly report."""
+        result = self.cutover.process_batch(records, persist=persist)
+        report = result.summary()
+        report["frames"] = list(result.frames)
+        return report
+
+    def rollback_contract(self, target_epoch: int, ts: int = 1700500600) -> dict[str, Any]:
+        spec = self.cutover.rollback_contract(target_epoch, ts=ts)
+        return {"contract": spec.as_dict(), "downstream_watch": self.vault.watch_states()}
 
     def build_feature_frame(
         self,
@@ -46,6 +99,28 @@ class MaltKilnFeaturePipeline:
         strict_cache: bool = False,
     ) -> dict[str, Any]:
         contract = self.vault.current_contract()
+        # When the report carries a furnace-cohort identity, bind this frame to the
+        # cohort's immutable pin so bridge bins and damper fallback share the exact
+        # same snapshot across concurrent upgrade/rollback. Without a cohort field
+        # the legacy live-contract behavior is unchanged.
+        cohort_key: str | None = None
+        for cohort_field in (
+            "cohort_id",
+            "cohort_key",
+            "furnace_batch_id",
+            "kiln_batch_id",
+            "campaign_id",
+        ):
+            if live_telemetry.get(cohort_field) is not None:
+                cohort_key = str(live_telemetry[cohort_field])
+                break
+        cohort_pin = (
+            self.cutover.registry.resolve(cohort_key, record=live_telemetry)
+            if cohort_key is not None
+            else None
+        )
+        if cohort_pin is not None:
+            contract = cohort_pin.contract
         cutoff = int(live_telemetry.get("current_epoch", 1700500000)) if as_of_epoch is None else as_of_epoch
         split = self.stream_guard.guard_stream(history_records, as_of_epoch=cutoff)
 
@@ -78,6 +153,20 @@ class MaltKilnFeaturePipeline:
             "blocked_future_count": split.fitted_stats.blocked_future_count,
             "blocked_future_reasons": list(split.blocked_reason_codes),
         }
+
+        if cohort_pin is not None:
+            common = canonicalize_message(merged_tel)
+            frame_payload.update(
+                {
+                    "cohort_id": cohort_pin.cohort_key,
+                    "cohort_key": cohort_pin.cohort_key,
+                    "pin_source": cohort_pin.pin_source,
+                    "feature_config_hash": contract.config_hash,
+                    "damper_config_hash": muxed.config_hash,
+                    "common_feature_signature": common.canonical_signature,
+                    "common_features": common.as_dict(),
+                }
+            )
 
         audit_rec = self.audit.record_frame(
             batch_id=bridged.batch_id,
