@@ -1,0 +1,33 @@
+{
+  "scenario": "contract_v2_damper_fault",
+  "contract_upgrade": {
+    "expected_version": 1,
+    "schema_version": "v2_kiln_drybasis",
+    "moisture_bin_edges": [0.030, 0.042, 0.058, 0.085, 0.125],
+    "kelvin_bin_edges": [328.15, 348.15, 365.15, 385.15],
+    "confidence_temperature": 1.65,
+    "max_probe_staleness_sec": 600
+  },
+  "damper_outage_sample": {
+    "batch_id": "MALT-OUTAGE-09",
+    "malt_variety": "Munich",
+    "schema_tag": "v2_kiln_drybasis",
+    "probe_a_ok": false,
+    "probe_b_ok": false,
+    "probe_a_kelvin": 0.0,
+    "probe_b_kelvin": 0.0,
+    "damper_open_pct": 0.0,
+    "last_valid_epoch": 1700498000,
+    "current_epoch": 1700500000,
+    "ema_kelvin": 369.5,
+    "ema_damper_pct": 52.0,
+    "dry_basis_ratio": 0.039,
+    "plenum_kelvin": 370.8,
+    "airflow_cfm": 2380.0,
+    "bed_sequence": [
+      [721.0, 18.5, 19.2],
+      [719.5, 18.4, 19.0]
+    ],
+    "valid_mask": [1, 1]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": "v1_kiln_legacy",
+  "moisture_bin_edges": [0.035, 0.048, 0.065, 0.095, 0.140],
+  "kelvin_bin_edges": [323.15, 343.15, 358.15, 378.15],
+  "ema_half_life_sec": 300,
+  "max_probe_staleness_sec": 900,
+  "confidence_temperature": 1.35,
+  "ood_residual_limit": 4.2,
+  "welford_eps": 1e-8,
+  "variety_priors": {
+    "Pilsner": {"dry_basis_ratio": 0.042, "plenum_kelvin": 351.15, "bed_dp_pa": 680.0},
+    "Munich": {"dry_basis_ratio": 0.038, "plenum_kelvin": 371.15, "bed_dp_pa": 720.0},
+    "PaleAle": {"dry_basis_ratio": 0.044, "plenum_kelvin": 356.15, "bed_dp_pa": 695.0},
+    "Vienna": {"dry_basis_ratio": 0.040, "plenum_kelvin": 363.15, "bed_dp_pa": 705.0}
+  }
+}

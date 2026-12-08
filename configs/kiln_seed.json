@@ -1,0 +1,6 @@
+{
+  "seed": 7717,
+  "nominal_kiln_zone": "KILN-ZONE-B",
+  "psi_buckets": 5,
+  "calibration_bins": 8
+}

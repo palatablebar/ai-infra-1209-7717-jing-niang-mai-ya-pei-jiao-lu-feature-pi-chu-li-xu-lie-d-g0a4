@@ -1,0 +1,15 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "malt-kiln-feats"
+version = "0.1.0"
+description = "精酿麦芽培焦炉推荐特征版本兼容与风门断流兜底引擎"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

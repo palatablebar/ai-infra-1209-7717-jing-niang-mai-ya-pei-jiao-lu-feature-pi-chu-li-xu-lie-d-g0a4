@@ -1,0 +1,16 @@
+services:
+  malt-kiln-feats-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "20217:8000"
+    environment:
+      MALT_KILN_DB: /tmp/malt_kiln_feats.sqlite
+      MALT_KILN_POLICY: /app/configs/kiln_policy.json
+      KILN_RNG_SEED: "7717"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

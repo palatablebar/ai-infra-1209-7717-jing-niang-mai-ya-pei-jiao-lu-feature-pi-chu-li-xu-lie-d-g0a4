@@ -1,0 +1,33 @@
+{
+  "scenario": "pilsner_batch_nominal",
+  "as_of_epoch": 1700500000,
+  "malt_variety": "Pilsner",
+  "schema_tag": "v1_kiln_legacy",
+  "history_records": [
+    {"batch_id": "MALT-01", "sample_epoch": 1700490000, "assay_epoch": 1700495000, "air_moisture_pct": 5.2, "plenum_temp_c": 77.5, "fan_rpm": 820.0, "friability_ok": 1},
+    {"batch_id": "MALT-02", "sample_epoch": 1700492000, "assay_epoch": 1700497000, "air_moisture_pct": 4.9, "plenum_temp_c": 78.2, "fan_rpm": 835.0, "friability_ok": 1},
+    {"batch_id": "MALT-03", "sample_epoch": 1700494000, "assay_epoch": 1700499000, "air_moisture_pct": 4.4, "plenum_temp_c": 79.0, "fan_rpm": 840.0, "friability_ok": 1},
+    {"batch_id": "MALT-04", "sample_epoch": 1700496000, "assay_epoch": 1700508000, "air_moisture_pct": 4.1, "plenum_temp_c": 80.5, "fan_rpm": 850.0, "friability_ok": 0}
+  ],
+  "live_telemetry": {
+    "batch_id": "MALT-LIVE-05",
+    "probe_a_ok": true,
+    "probe_b_ok": true,
+    "probe_a_kelvin": 351.2,
+    "probe_b_kelvin": 351.8,
+    "damper_open_pct": 64.0,
+    "last_valid_epoch": 1700499940,
+    "current_epoch": 1700500000,
+    "ema_kelvin": 350.9,
+    "ema_damper_pct": 63.0,
+    "air_moisture_pct": 4.3,
+    "plenum_temp_c": 78.3,
+    "fan_rpm": 845.0,
+    "bed_sequence": [
+      [682.0, 22.1, 14.2],
+      [685.5, 22.4, 14.5],
+      [683.2, 22.0, 14.3]
+    ],
+    "valid_mask": [1, 1, 1]
+  }
+}

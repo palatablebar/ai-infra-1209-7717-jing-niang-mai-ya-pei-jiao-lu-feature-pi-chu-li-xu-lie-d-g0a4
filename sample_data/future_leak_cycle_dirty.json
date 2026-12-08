@@ -1,0 +1,40 @@
+{
+  "scenario": "future_leak_cycle_dirty",
+  "as_of_epoch": 1700500000,
+  "feature_graph": {
+    "dry_basis_ratio": ["air_moisture_pct"],
+    "kiln_thermal_load": ["plenum_kelvin", "airflow_cfm"],
+    "airflow_cfm": ["kiln_thermal_load"]
+  },
+  "cycles": [
+    {
+      "batch_id": "CYCLE-FLAT-OFFSET",
+      "malt_variety": "PaleAle",
+      "bed_sequence": [
+        [100000.002, 20.0, 15.0],
+        [100000.004, 20.0, 15.0],
+        [100000.006, 20.0, 15.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0]
+      ],
+      "valid_mask": [1, 1, 1, 0, 0]
+    },
+    {
+      "batch_id": "CYCLE-OOD-SPIKE",
+      "malt_variety": "Pilsner",
+      "probe_a_ok": true,
+      "probe_b_ok": true,
+      "probe_a_kelvin": 620.0,
+      "probe_b_kelvin": 625.0,
+      "damper_open_pct": 99.0,
+      "last_valid_epoch": 1700499990,
+      "current_epoch": 1700500000,
+      "ema_kelvin": 351.0,
+      "ema_damper_pct": 64.0,
+      "bed_sequence": [
+        [1850.0, 48.0, 62.0]
+      ],
+      "valid_mask": [1]
+    }
+  ]
+}

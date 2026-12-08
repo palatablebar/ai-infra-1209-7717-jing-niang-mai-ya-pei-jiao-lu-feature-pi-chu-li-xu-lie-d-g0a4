@@ -1,0 +1,8 @@
+*.py[cod]
+__pycache__/
+*.db
+*.sqlite*
+.env
+.pytest_cache/
+logs/
+test-artifacts/
